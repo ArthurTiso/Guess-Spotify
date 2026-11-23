@@ -40,12 +40,18 @@ Para testar no celular na mesma rede você precisa de HTTPS — o mais fácil é
 
 ## 3. Publicar (para jogar no celular)
 
-**GitHub Pages:** suba este repositório, vá em *Settings → Pages → Source: GitHub Actions*.
-O workflow em `.github/workflows/pages.yml` publica a cada push na `main`.
-(Opcional: crie a variável `SPOTIFY_CLIENT_ID` em *Settings → Secrets and variables → Actions → Variables*
-para não precisar colar o Client ID no app.)
+O repositório é **privado**, então o jeito gratuito é o **Vercel** (ou Netlify), que publica direto de repositório privado:
 
-Também funciona em Vercel/Netlify/Cloudflare Pages: comando `npm run build`, pasta `dist`.
+1. Entre em <https://vercel.com/new> com sua conta do GitHub e importe o repositório `ouviu`.
+2. O Vercel detecta Vite sozinho (build `npm run build`, pasta `dist`). Clique em **Deploy**.
+3. Copie a URL gerada (ex.: `https://ouviu-xyz.vercel.app/`) e adicione-a em **Redirect URIs** no painel do Spotify, com a barra final.
+4. (Opcional) Em *Settings → Environment Variables* do Vercel, crie `VITE_SPOTIFY_CLIENT_ID` com seu Client ID e faça redeploy, para não precisar colar o ID no app.
+
+A cada push na `main` o Vercel publica de novo. No Netlify é igual: build `npm run build`, pasta `dist`.
+
+**GitHub Pages:** só funciona com repositório privado se você tiver GitHub Pro. Nesse caso, ative
+*Settings → Pages → Source: GitHub Actions* e rode o workflow `Deploy no GitHub Pages` manualmente
+(o arquivo explica como fazer ele rodar a cada push).
 
 No celular, abra a URL e use "Adicionar à tela inicial" para ficar com cara de app.
 
