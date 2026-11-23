@@ -24,14 +24,23 @@ interface StoredToken {
   expiresAt: number
 }
 
+// Client ID do app do Spotify (não é segredo: no login PKCE ele fica visível no navegador de qualquer forma).
+// Pode ser sobrescrito no build com VITE_SPOTIFY_CLIENT_ID.
+const BUILT_IN_CLIENT_ID = 'b23f118532f04f2d86064b513314548d'
+
 export function getClientId(): string {
-  return (import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined) || localStorage.getItem(LS_CLIENT) || ''
+  return (
+    (import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined) ||
+    BUILT_IN_CLIENT_ID ||
+    localStorage.getItem(LS_CLIENT) ||
+    ''
+  )
 }
 export function setClientId(id: string) {
   localStorage.setItem(LS_CLIENT, id.trim())
 }
 export function clientIdFromEnv(): boolean {
-  return !!import.meta.env.VITE_SPOTIFY_CLIENT_ID
+  return !!(import.meta.env.VITE_SPOTIFY_CLIENT_ID || BUILT_IN_CLIENT_ID)
 }
 
 export function redirectUri(): string {

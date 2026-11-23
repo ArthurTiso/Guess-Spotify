@@ -22,8 +22,8 @@ Não tem backend: o login usa OAuth PKCE direto do navegador e tudo fica no `loc
 3. Em **Redirect URIs** coloque a URL exata onde o jogo vai rodar (com a barra final), por exemplo:
    - local: `http://127.0.0.1:5173/` (o Spotify não aceita mais `localhost`, use `127.0.0.1`)
    - GitHub Pages: `https://SEU-USUARIO.github.io/ouviu/`
-4. Em **User Management**, adicione o e-mail da sua conta Spotify (e de quem mais for jogar).
-5. Copie o **Client ID**.
+4. Em **User Management**, adicione o e-mail da conta Spotify de cada pessoa que vai jogar (máx. 5, incluindo você).
+   Quem não estiver na lista consegue logar, mas o Spotify bloqueia os dados.
 
 > Desde fev/2026, apps em *Development Mode* exigem que o dono tenha **Premium** e aceitam
 > no máximo **5 usuários** cadastrados manualmente. Para um projeto pessoal isso basta.
@@ -35,7 +35,7 @@ npm install
 npm run dev
 ```
 
-Abra <http://127.0.0.1:5173/>, cole o Client ID e entre com o Spotify.
+Abra <http://127.0.0.1:5173/> e entre com o Spotify (o Client ID já está em `src/auth.ts`).
 Para testar no celular na mesma rede você precisa de HTTPS — o mais fácil é publicar (passo 3).
 
 ## 3. Publicar (para jogar no celular)
@@ -45,7 +45,8 @@ O repositório é **privado**, então o jeito gratuito é o **Vercel** (ou Netli
 1. Entre em <https://vercel.com/new> com sua conta do GitHub e importe o repositório `ouviu`.
 2. O Vercel detecta Vite sozinho (build `npm run build`, pasta `dist`). Clique em **Deploy**.
 3. Copie a URL gerada (ex.: `https://ouviu-xyz.vercel.app/`) e adicione-a em **Redirect URIs** no painel do Spotify, com a barra final.
-4. (Opcional) Em *Settings → Environment Variables* do Vercel, crie `VITE_SPOTIFY_CLIENT_ID` com seu Client ID e faça redeploy, para não precisar colar o ID no app.
+4. O Client ID já está no código (`src/auth.ts`), então quem abrir o site vai direto para "Entrar com Spotify".
+   Para usar outro app do Spotify, troque `BUILT_IN_CLIENT_ID` ou defina `VITE_SPOTIFY_CLIENT_ID` no Vercel.
 
 A cada push na `main` o Vercel publica de novo. No Netlify é igual: build `npm run build`, pasta `dist`.
 
