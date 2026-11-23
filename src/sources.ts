@@ -1,5 +1,6 @@
 import { dedupe } from './game'
 import {
+  ApiError,
   getLikedTracks,
   getPlaylistTracks,
   getRecentTracks,
@@ -45,7 +46,10 @@ async function cached(key: string, fn: () => Promise<Track[]>) {
 
 export type ProgressFn = (msg: string) => void
 
-export async function loadSource(s: Source, progress: ProgressFn): Promise<Track[]> {
+const blocked = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 404)
+
+/** Carrega as faixas de uma fonte. Partes bloqueadas pelo Spotify são puladas e avisadas via `warn`. */
+export async function loadSource(s: Source, progress: ProgressFn, warn: (msg: string) => void = () => {}): Promise<Track[]> {
   const liked = () =>
     cached('liked', () => getLikedTracks((d, t) => progress(`Carregando curtidas… ${d}/${t}`)))
   const top = (r: TopRange) => cached(`top:${r}`, () => getTopTracks(r))
@@ -60,25 +64,39 @@ export async function loadSource(s: Source, progress: ProgressFn): Promise<Track
       return dedupe(await cached('recent', getRecentTracks))
     case 'playlists': {
       const all: Track[] = []
+      let firstError: unknown = null
+      let failed = 0
       for (const [i, id] of s.ids.entries()) {
         const tag = s.ids.length > 1 ? ` (${i + 1}/${s.ids.length})` : ''
-        all.push(
-          ...(await cached(`pl:${id}`, () =>
-            getPlaylistTracks(id, (d, t) => progress(`Carregando playlist${tag}… ${d}/${t}`)),
-          )),
-        )
+        try {
+          all.push(
+            ...(await cached(`pl:${id}`, () =>
+              getPlaylistTracks(id, (d, t) => progress(`Carregando playlist${tag}… ${d}/${t}`)),
+            )),
+          )
+        } catch (e) {
+          if (!blocked(e) || s.ids.length === 1) throw e
+          firstError ??= e
+          failed++
+        }
       }
+      if (!all.length && firstError) throw firstError
+      if (failed) warn(`${failed} playlist(s) bloqueada(s) pelo Spotify foram puladas.`)
       return dedupe(all)
     }
     case 'mix': {
-      const parts = await Promise.all([
+      const parts = await Promise.allSettled([
         liked(),
         top('short_term'),
         top('medium_term'),
         top('long_term'),
-        cached('recent', getRecentTracks).catch(() => []),
+        cached('recent', getRecentTracks),
       ])
-      return dedupe(parts.flat())
+      const ok = parts.flatMap((p) => (p.status === 'fulfilled' ? p.value : []))
+      const bad = parts.filter((p) => p.status === 'rejected')
+      if (!ok.length && bad.length) throw (bad[0] as PromiseRejectedResult).reason
+      if (bad.length) warn('Parte das músicas não pôde ser carregada e foi pulada.')
+      return dedupe(ok)
     }
   }
 }

@@ -4,7 +4,7 @@ import { clientIdFromEnv, getClientId, handleRedirect, isLoggedIn, login, logout
 import { Game, type Settings } from './Game'
 import { loadStats, STEPS } from './game'
 import { loadSource, sourceLabel, TOP_LABEL, type Source } from './sources'
-import { getMe, getPlaylists, type Playlist, type TopRange, type Track } from './spotify'
+import { ApiError, getMe, getPlaylists, type Playlist, type TopRange, type Track } from './spotify'
 
 const LS_SETTINGS = 'ouviu.settings'
 const defaultSettings: Settings = { audio: 'auto', suggest: 'all', mode: 'match', rounds: 10 }
@@ -126,6 +126,18 @@ function Login({ error, onChangeClient }: { error: string; onChangeClient: () =>
   )
 }
 
+/** Traduz erros do Spotify (principalmente 403) em algo que dá para resolver. */
+function explainError(e: any, source?: Source): string {
+  if (!(e instanceof ApiError)) return e?.message || String(e)
+  const raw = `(Spotify: ${e.status} em ${e.path} — "${e.message}")`
+  if (e.status === 403 && /regist|dashboard/i.test(e.message))
+    return `Esta conta do Spotify não está liberada no app. O e-mail em "User Management" precisa ser exatamente o da conta Spotify desta pessoa (veja em spotify.com → Conta). Depois de adicionar, espere alguns minutos, toque em "sair" e entre de novo. ${raw}`
+  if (e.status === 403 && source?.kind === 'playlists')
+    return `O Spotify bloqueou esta playlist. Apps em modo de desenvolvimento só conseguem ler playlists criadas por você (ou colaborativas) — playlists seguidas, de amigos ou do próprio Spotify ficam de fora. Dica: no Spotify, adicione as músicas dela a uma playlist sua. ${raw}`
+  if (e.status === 403) return `O Spotify recusou o acesso. ${raw}`
+  return `Erro ao falar com o Spotify ${raw}`
+}
+
 type SpotifyStatus = { s: 'off' } | { s: 'connecting' } | { s: 'ready'; engine: SpotifyEngine } | { s: 'error'; msg: string }
 
 function Home({ onLogout }: { onLogout: () => void }) {
@@ -141,7 +153,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
   const [error, setError] = useState('')
   const [sp, setSp] = useState<SpotifyStatus>({ s: 'off' })
   const preview = useRef<PreviewEngine | null>(null)
-  const [game, setGame] = useState<{ pool: Track[]; engine: AudioEngine; name: string } | null>(null)
+  const [game, setGame] = useState<{ pool: Track[]; engine: AudioEngine; name: string; notice: string } | null>(null)
   const stats = useMemo(loadStats, [game])
 
   useEffect(() => {
@@ -150,11 +162,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
       .catch((e) =>
         String(e).includes('not-logged-in')
           ? onLogout()
-          : setError(
-              e?.status === 403
-                ? 'Sua conta do Spotify ainda não foi liberada neste jogo. Peça para o dono do jogo adicionar o e-mail da sua conta Spotify na lista de usuários.'
-                : `Erro ao falar com o Spotify: ${e.message}`,
-            ),
+          : setError(explainError(e)),
       )
   }, [onLogout])
 
@@ -171,7 +179,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
     if (tab === 'playlists' && !playlists)
       getPlaylists()
         .then(setPlaylists)
-        .catch((e) => setError(`Não consegui listar playlists: ${e.message}`))
+        .catch((e) => setError(`Não consegui listar playlists. ${explainError(e)}`))
   }, [tab, playlists])
 
   useEffect(() => {
@@ -203,15 +211,12 @@ function Home({ onLogout }: { onLogout: () => void }) {
 
     setLoading('Carregando músicas…')
     try {
-      const pool = await loadSource(source, setLoading)
+      let notice = ''
+      const pool = await loadSource(source, setLoading, (w) => (notice = w))
       if (pool.length < 2) throw new Error('Essa fonte tem poucas músicas. Escolha outra.')
-      setGame({ pool, engine, name: sourceLabel(source) })
+      setGame({ pool, engine, name: sourceLabel(source), notice })
     } catch (e: any) {
-      setError(
-        e?.status === 403
-          ? 'O Spotify bloqueou o acesso (403). Playlists de outras pessoas/do Spotify podem não estar disponíveis para apps em modo de desenvolvimento.'
-          : e.message,
-      )
+      setError(explainError(e, source))
     } finally {
       setLoading('')
     }
@@ -224,6 +229,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
         engine={game.engine}
         settings={settings}
         sourceName={game.name}
+        notice={game.notice}
         onExit={() => {
           game.engine.stop()
           setGame(null)
@@ -231,7 +237,11 @@ function Home({ onLogout }: { onLogout: () => void }) {
       />
     )
 
-  const visible = (playlists || []).filter((p) => p.name.toLowerCase().includes(filter.toLowerCase()))
+  // playlists que a pessoa pode ler (dela ou colaborativas) primeiro
+  const readable = (p: Playlist) => !me || p.ownerId === me.id || p.collaborative
+  const visible = (playlists || [])
+    .filter((p) => p.name.toLowerCase().includes(filter.toLowerCase()))
+    .sort((a, b) => Number(readable(b)) - Number(readable(a)))
   const canStart = !loading && (source.kind !== 'playlists' || source.ids.length > 0)
   const winPct = stats.played ? Math.round((stats.won / stats.played) * 100) : 0
 
@@ -308,11 +318,14 @@ function Home({ onLogout }: { onLogout: () => void }) {
             ) : (
               <>
                 <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filtrar playlists" />
-                <p className="small muted">Escolha uma ou várias — as músicas são misturadas.</p>
+                <p className="small muted">
+                  Escolha uma ou várias — as músicas são misturadas. Só playlists criadas por você (ou colaborativas)
+                  funcionam com certeza.
+                </p>
                 <ul className="playlists">
                   {visible.map((p) => (
                     <li key={p.id}>
-                      <label className={picked.has(p.id) ? 'on' : ''}>
+                      <label className={`${picked.has(p.id) ? 'on' : ''} ${readable(p) ? '' : 'dim'}`}>
                         <input
                           type="checkbox"
                           checked={picked.has(p.id)}
@@ -329,8 +342,8 @@ function Home({ onLogout }: { onLogout: () => void }) {
                         <span>
                           {p.name}
                           <small>
-                            {p.owner}
-                            {p.total != null ? ` · ${p.total} músicas` : ''}
+                            {readable(p) ? p.owner : `⚠ de ${p.owner} — o Spotify pode bloquear`}
+                            {readable(p) && p.total != null ? ` · ${p.total} músicas` : ''}
                           </small>
                         </span>
                       </label>

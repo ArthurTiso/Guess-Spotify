@@ -19,14 +19,18 @@ export interface Playlist {
   name: string
   image?: string
   owner: string
+  ownerId: string
+  collaborative: boolean
   total: number | null
 }
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, msg: string) {
+  path: string
+  constructor(status: number, msg: string, path = '') {
     super(msg)
     this.status = status
+    this.path = path.replace(API, '').split('?')[0]
   }
 }
 
@@ -50,7 +54,7 @@ export async function api<T = any>(path: string, init: RequestInit = {}, retry =
     } catch {
       /* corpo vazio */
     }
-    throw new ApiError(res.status, msg)
+    throw new ApiError(res.status, msg, path)
   }
   const text = await res.text()
   return (text ? JSON.parse(text) : null) as T
@@ -141,6 +145,8 @@ export async function getPlaylists(): Promise<Playlist[]> {
           name: p.name,
           image: p.images?.[p.images.length - 1]?.url ?? p.images?.[0]?.url,
           owner: p.owner?.display_name || p.owner?.id || '',
+          ownerId: p.owner?.id || '',
+          collaborative: !!p.collaborative,
           // em 2026 o campo "tracks" virou "items" na API
           total: p.items?.total ?? p.tracks?.total ?? null,
         }

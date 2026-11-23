@@ -35,6 +35,7 @@ export function Game(props: {
   engine: AudioEngine
   settings: Settings
   sourceName: string
+  notice?: string
   onExit: () => void
 }) {
   const { pool, engine, settings } = props
@@ -150,6 +151,8 @@ export function Game(props: {
           {engine.kind === 'spotify' ? 'Spotify' : 'Prévia'}
         </span>
       </header>
+
+      {props.notice && results.length === 0 && <p className="small muted notice">⚠ {props.notice}</p>}
 
       <ol className="attempts">
         {STEPS.map((_, i) => {
