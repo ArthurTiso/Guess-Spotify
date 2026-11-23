@@ -147,7 +147,15 @@ function Home({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     getMe()
       .then(setMe)
-      .catch((e) => (String(e).includes('not-logged-in') ? onLogout() : setError(`Erro ao falar com o Spotify: ${e.message}`)))
+      .catch((e) =>
+        String(e).includes('not-logged-in')
+          ? onLogout()
+          : setError(
+              e?.status === 403
+                ? 'Sua conta do Spotify ainda não foi liberada neste jogo. Peça para o dono do jogo adicionar o e-mail da sua conta Spotify na lista de usuários.'
+                : `Erro ao falar com o Spotify: ${e.message}`,
+            ),
+      )
   }, [onLogout])
 
   // Conecta o player do Spotify em segundo plano (precisa existir antes do clique em "Jogar").
