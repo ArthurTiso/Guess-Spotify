@@ -64,3 +64,22 @@ export const GENRES: { group: string; items: CatalogItem[] }[] = [
     ],
   },
 ]
+
+/** Sugestões da aba Playlists (playlists populares do Spotify). */
+export const SUGGESTED: string[] = [
+  '37i9dQZEVXbMXbN3EUUhlg', // Top 50 Brasil
+  '37i9dQZF1DX0FOF1IUWK1W', // Top Brasil
+  '37i9dQZF1DXcBWIGoYBM5M', // Today's Top Hits
+  '37i9dQZF1DXbYM3nMM0oPk', // Mega Hit Mix
+  '37i9dQZF1DXdSjVZQzv2tl', // Esquenta Sertanejo
+  '37i9dQZF1DWTkIwO2HDifB', // Funk Hits
+  '44rrWDJeyqOx4SVvUI3kZU', // Pagode (comunidade)
+  '37i9dQZF1DXa2PvUpywmrr', // Party Hits
+  '37i9dQZF1DWSqmBTGDYngZ', // Songs to Sing in the Shower
+  '37i9dQZF1DXdPec7aLTmlC', // Happy Hits!
+  '37i9dQZF1DX4UtSsGT1Sbe', // All Out 80s
+  '37i9dQZF1DXbTxeAdrVG2l', // All Out 90s
+  '37i9dQZF1DX4o1oenSJRJd', // All Out 2000s
+  '37i9dQZF1DWXRqgorJj26U', // Rock Classics
+  '37i9dQZF1DX0XUsuxWHRQd', // RapCaviar
+]

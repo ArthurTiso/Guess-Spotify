@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PreviewEngine } from './audio'
 import {
-  getChartPlaylists,
   getPlaylist,
   getPlaylistTracks,
   playlistIdFromText,
@@ -10,7 +9,8 @@ import {
   type DzPlaylist,
 } from './deezer'
 import { Game } from './Game'
-import { GENRES, TOPS, type CatalogItem } from './spotifyCatalog'
+import { GENRES, SUGGESTED, TOPS, type CatalogItem } from './spotifyCatalog'
+import type { SpotifyCollection } from './spotifyEmbed'
 import { fetchSpotifyLink, parseSpotifyRef } from './spotifyEmbed'
 import { dedupe, loadStats, STEPS } from './game'
 import type { Track } from './spotify'
@@ -31,6 +31,16 @@ interface Pick {
   owner: string
   total: number | null
 }
+
+const fromSpotify = (kind: 'playlist' | 'album', id: string, ref: string, c: SpotifyCollection): Pick => ({
+  key: `sp:${kind}:${id}`,
+  source: 'spotify',
+  ref,
+  name: c.name,
+  image: c.image,
+  owner: `${kind === 'album' ? 'Álbum' : 'Playlist'} do Spotify${c.owner && c.owner !== 'Spotify' ? ` · ${c.owner}` : ''}`,
+  total: c.tracks.length,
+})
 
 const fromDz = (p: DzPlaylist): Pick => ({
   key: `dz:${p.id}`,
@@ -54,6 +64,7 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
   const [top, setTop] = useState<CatalogItem>(TOPS[0])
   const [genre, setGenre] = useState<CatalogItem>(GENRES[0].items[0])
   const [hot, setHot] = useState<Pick[] | null>(null)
+  const [hotDone, setHotDone] = useState(false)
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Pick[] | null>(null)
   const [searchError, setSearchError] = useState('')
@@ -64,11 +75,24 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
   const [game, setGame] = useState<{ pool: Track[]; name: string; notice: string } | null>(null)
   const stats = useMemo(loadStats, [game])
 
+  // sugestões: playlists populares do Spotify, aparecendo conforme carregam (na ordem da lista)
   useEffect(() => {
-    if (tab === 'playlists' && !hot)
-      getChartPlaylists()
-        .then((l) => setHot(l.map(fromDz)))
-        .catch((e) => setError(e.message))
+    if (tab !== 'playlists' || hot) return
+    const slots: (Pick | null)[] = SUGGESTED.map(() => null)
+    let pending = SUGGESTED.length
+    setHot([])
+    SUGGESTED.forEach((id, i) =>
+      fetchSpotifyLink(`playlist/${id}`)
+        .then((c) => (slots[i] = fromSpotify('playlist', id, `playlist/${id}`, c)))
+        .catch(() => {})
+        .finally(() => {
+          pending--
+          setHot(slots.filter((s): s is Pick => !!s))
+          if (!pending) setHotDone(true)
+          if (!pending && !slots.some(Boolean))
+            setError('Não consegui carregar as sugestões do Spotify. Busque uma playlist ou cole um link.')
+        }),
+    )
   }, [tab, hot])
 
   // busca de playlists, ou link colado (Spotify: playlist/álbum; Deezer: playlist ou número)
@@ -80,17 +104,7 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
       const sp = parseSpotifyRef(q)
       const dzId = sp ? null : playlistIdFromText(q)
       const run: Promise<Pick[]> = sp
-        ? fetchSpotifyLink(q).then((c) => [
-            {
-              key: `sp:${sp.kind}:${sp.id}`,
-              source: 'spotify',
-              ref: q,
-              name: c.name,
-              image: c.image,
-              owner: `${sp.kind === 'album' ? 'Álbum' : 'Playlist'} do Spotify${c.owner ? ` · ${c.owner}` : ''}`,
-              total: c.tracks.length,
-            },
-          ])
+        ? fetchSpotifyLink(q).then((c) => [fromSpotify(sp.kind, sp.id, q, c)])
         : dzId
           ? getPlaylist(dzId).then((p) => [fromDz(p)])
           : searchPlaylists(q).then((l) => l.map(fromDz))
@@ -277,10 +291,10 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
                 </div>
               )}
               <p className="small muted">
-                {found ? 'Resultados' : 'Playlists em alta'} — escolha uma ou várias. Links do Spotify: até 100 músicas por
-                playlist.
+                {found ? 'Resultados da busca' : 'Sugestões do Spotify'} — escolha uma ou várias. Playlists do Spotify: até
+                100 músicas.
               </p>
-              {!found && !hot ? (
+              {!found && !hot?.length && !hotDone ? (
                 <p className="muted pulse">Carregando playlists…</p>
               ) : (
                 <ul className="playlists">
