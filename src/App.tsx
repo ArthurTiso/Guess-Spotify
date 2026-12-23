@@ -98,19 +98,12 @@ function Login({ error, onChangeClient, onGuest }: { error: string; onChangeClie
         <button className="big" onClick={onGuest}>
           Jogar sem conta
         </button>
-        <p className="small muted">
-          Para qualquer pessoa: paradas, gêneros e qualquer playlist pública do Spotify — inclusive as suas, é só colar o
-          link.
-        </p>
       </div>
       <div className="choice">
         <button className="big ghost" onClick={login}>
           Entrar com Spotify
         </button>
-        <p className="small muted">
-          Só para contas convidadas: o Spotify limita apps pessoais a 5 contas. Com login você joga com suas curtidas, seu
-          top e suas playlists.
-        </p>
+        <p className="choice-note">Só para contas convidadas, o Spotify limita apps pessoais a 5 contas</p>
       </div>
       {!clientIdFromEnv() && (
         <button className="link" onClick={onChangeClient}>
