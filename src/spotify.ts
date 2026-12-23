@@ -174,3 +174,23 @@ export async function searchTracks(q: string): Promise<Track[]> {
   const r = await api(`/search?type=track&limit=10&q=${encodeURIComponent(q)}`)
   return (r.tracks?.items || []).map(toTrack).filter((t: Track | null): t is Track => !!t)
 }
+
+/** Busca playlists no Spotify com o login do usuário (máx. 10 resultados em apps de desenvolvimento). */
+export async function searchPlaylistsApi(q: string): Promise<Playlist[]> {
+  if (!q.trim()) return []
+  const r = await api(`/search?type=playlist&limit=10&q=${encodeURIComponent(q)}`)
+  return (r.playlists?.items || [])
+    .filter((p: any) => p?.id)
+    .map((p: any) => ({
+      id: p.id,
+      name: p.name,
+      image: p.images?.[p.images.length - 1]?.url ?? p.images?.[0]?.url,
+      owner: p.owner?.display_name || p.owner?.id || '',
+      ownerId: p.owner?.id || '',
+      collaborative: !!p.collaborative,
+      total: p.items?.total ?? p.tracks?.total ?? null,
+    }))
+}
+
+/** Quantas músicas curtidas a pessoa tem (1 requisição). */
+export const getLikedCount = async (): Promise<number> => (await api('/me/tracks?limit=1')).total ?? 0

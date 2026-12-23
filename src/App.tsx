@@ -6,7 +6,9 @@ import { Game, type Settings } from './Game'
 import { GuestHome } from './GuestHome'
 import { loadStats, STEPS } from './game'
 import { loadSource, sourceLabel, TOP_LABEL, type Source } from './sources'
-import { ApiError, getMe, getPlaylists, searchTracks, type Playlist, type TopRange, type Track } from './spotify'
+import { LIKED, PlaylistPicker, type PickItem } from './PlaylistPicker'
+import { ApiError, getMe, searchTracks, type TopRange, type Track } from './spotify'
+import { TOPS, type CatalogItem } from './spotifyCatalog'
 
 type Phase = 'boot' | 'setup' | 'login' | 'home' | 'guest'
 
@@ -128,12 +130,11 @@ type SpotifyStatus = { s: 'off' } | { s: 'connecting' } | { s: 'ready'; engine: 
 function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void }) {
   const [settings, update] = useSettings()
   const [me, setMe] = useState<{ display_name?: string; id: string } | null>(null)
-  const [source, setSource] = useState<Source>({ kind: 'liked' })
+  const [source, setSource] = useState<Source>({ kind: 'chart', id: TOPS[0].id, label: TOPS[0].label })
+  const [chart, setChart] = useState<CatalogItem>(TOPS[0])
   const [range, setRange] = useState<TopRange>('medium_term')
-  const [playlists, setPlaylists] = useState<Playlist[] | null>(null)
-  const [picked, setPicked] = useState<Set<string>>(new Set())
-  const [filter, setFilter] = useState('')
-  const [tab, setTab] = useState<'liked' | 'top' | 'playlists' | 'recent' | 'mix'>('liked')
+  const [picked, setPicked] = useState<Map<string, PickItem>>(() => new Map([[LIKED.key, LIKED]]))
+  const [tab, setTab] = useState<'chart' | 'top' | 'playlists' | 'recent' | 'mix'>('chart')
   const [loading, setLoading] = useState('')
   const [error, setError] = useState('')
   const [blocked, setBlocked] = useState(false) // conta fora da lista do app
@@ -162,26 +163,27 @@ function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void
   }, [settings.audio, sp.s])
 
   useEffect(() => {
-    if (tab === 'playlists' && !playlists)
-      getPlaylists()
-        .then(setPlaylists)
-        .catch((e) => setError(`Não consegui listar playlists. ${explainError(e)}`))
-  }, [tab, playlists])
-
-  useEffect(() => {
-    if (tab === 'liked') setSource({ kind: 'liked' })
+    if (tab === 'chart') setSource({ kind: 'chart', id: chart.id, label: chart.label })
     if (tab === 'recent') setSource({ kind: 'recent' })
     if (tab === 'mix') setSource({ kind: 'mix' })
     if (tab === 'top') setSource({ kind: 'top', range })
     if (tab === 'playlists') {
-      const chosen = (playlists || []).filter((p) => picked.has(p.id))
+      const chosen = [...picked.values()]
       setSource({
         kind: 'playlists',
-        ids: chosen.map((p) => p.id),
+        refs: chosen.map((p) => p.ref),
         label: chosen.length === 1 ? chosen[0].name : `${chosen.length} playlists`,
       })
     }
-  }, [tab, range, picked, playlists])
+  }, [tab, chart, range, picked])
+
+  const togglePick = (it: PickItem) =>
+    setPicked((m) => {
+      const n = new Map(m)
+      if (n.has(it.key)) n.delete(it.key)
+      else n.set(it.key, it)
+      return n
+    })
 
   const start = async () => {
     setError('')
@@ -225,11 +227,7 @@ function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void
     )
 
   // playlists que a pessoa pode ler (dela ou colaborativas) primeiro
-  const readable = (p: Playlist) => !me || p.ownerId === me.id || p.collaborative
-  const visible = (playlists || [])
-    .filter((p) => p.name.toLowerCase().includes(filter.toLowerCase()))
-    .sort((a, b) => Number(readable(b)) - Number(readable(a)))
-  const canStart = !loading && (source.kind !== 'playlists' || source.ids.length > 0)
+  const canStart = !loading && (source.kind !== 'playlists' || source.refs.length > 0)
   const winPct = stats.played ? Math.round((stats.won / stats.played) * 100) : 0
 
   return (
@@ -270,7 +268,7 @@ function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void
         <div className="tabs" role="tablist">
           {(
             [
-              ['liked', 'Curtidas'],
+              ['chart', 'Top Spotify'],
               ['top', 'Seu top'],
               ['playlists', 'Playlists'],
               ['recent', 'Recentes'],
@@ -284,7 +282,18 @@ function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void
         </div>
 
         <div className="card tab-body">
-          {tab === 'liked' && <p>Aleatório entre todas as suas músicas curtidas.</p>}
+          {tab === 'chart' && (
+            <>
+              <p>As 50 mais tocadas agora no Spotify (paradas oficiais).</p>
+              <div className="chips">
+                {TOPS.map((t) => (
+                  <button key={t.id} className={chart.id === t.id ? 'on' : ''} onClick={() => setChart(t)}>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           {tab === 'recent' && <p>Suas últimas ~50 músicas tocadas.</p>}
           {tab === 'mix' && <p>Curtidas + seu top de todos os períodos + recentes, tudo junto.</p>}
           {tab === 'top' && (
@@ -299,47 +308,9 @@ function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void
               </div>
             </>
           )}
-          {tab === 'playlists' &&
-            (!playlists ? (
-              <p className="muted pulse">Carregando playlists…</p>
-            ) : (
-              <>
-                <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filtrar playlists" />
-                <p className="small muted">
-                  Escolha uma ou várias — as músicas são misturadas. Playlists de outras pessoas são lidas pelo link
-                  público (até 100 músicas; precisam ser públicas).
-                </p>
-                <ul className="playlists">
-                  {visible.map((p) => (
-                    <li key={p.id}>
-                      <label className={`${picked.has(p.id) ? 'on' : ''} ${readable(p) ? '' : 'dim'}`}>
-                        <input
-                          type="checkbox"
-                          checked={picked.has(p.id)}
-                          onChange={() =>
-                            setPicked((s) => {
-                              const n = new Set(s)
-                              if (n.has(p.id)) n.delete(p.id)
-                              else n.add(p.id)
-                              return n
-                            })
-                          }
-                        />
-                        {p.image ? <img src={p.image} alt="" loading="lazy" /> : <span className="ph" />}
-                        <span>
-                          {p.name}
-                          <small>
-                            {readable(p) ? p.owner : `de ${p.owner} · leitura pública, até 100 músicas`}
-                            {readable(p) && p.total != null ? ` · ${p.total} músicas` : ''}
-                          </small>
-                        </span>
-                      </label>
-                    </li>
-                  ))}
-                  {visible.length === 0 && <li className="muted small">Nenhuma playlist.</li>}
-                </ul>
-              </>
-            ))}
+          {tab === 'playlists' && (
+            <PlaylistPicker meId={me?.id ?? null} picked={picked} onToggle={togglePick} onError={setError} />
+          )}
         </div>
       </section>
 
@@ -419,7 +390,7 @@ function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void
 
       <div className="start">
         <button className="big" disabled={!canStart} onClick={start}>
-          {loading || (source.kind === 'playlists' && !source.ids.length ? 'Escolha uma playlist' : 'Jogar')}
+          {loading || (source.kind === 'playlists' && !source.refs.length ? 'Escolha uma playlist' : 'Jogar')}
         </button>
       </div>
 

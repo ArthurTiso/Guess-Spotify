@@ -109,7 +109,7 @@ input:focus { border-color: var(--accent); }
 .stats span { font-size: .72rem; color: var(--muted); }
 
 .tabs { display: flex; gap: 4px; background: var(--bg2); padding: 4px; border-radius: 999px; overflow-x: auto; scrollbar-width: none; }
-.tabs button { flex: 1; background: transparent; color: var(--muted); padding: .55em .5em; font-size: .9rem; white-space: nowrap; }
+.tabs button { flex: 1 1 auto; background: transparent; color: var(--muted); padding: .55em clamp(.3em, 1.6vw, .6em); font-size: clamp(.78rem, 3.5vw, .9rem); white-space: nowrap; }
 .tabs button.on { background: var(--card); color: var(--text); }
 .tab-body { margin-top: 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -229,3 +229,5 @@ footer { text-align: center; margin-top: 24px; }
 .chips.picked { margin-top: 10px; }
 .card.error .ghost { margin-top: 8px; color: var(--text); }
 .genre-group { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.list-title { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 0; }
+.playlists .ph.liked { display: grid; place-items: center; color: #fff; font-size: 1.1rem; background: linear-gradient(135deg, #6d4bff, #b9a6ff); }

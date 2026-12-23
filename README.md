@@ -3,7 +3,12 @@
 Jogo de adivinhar a música pelos primeiros segundos, usando **as músicas que você escuta no Spotify**.
 É um app web (PWA): funciona no navegador do celular e do computador, e dá para "instalar" na tela inicial.
 
-- **Fontes:** músicas curtidas (aleatório entre todas), seu top (4 semanas / 6 meses / 1 ano), uma ou várias playlists suas, tocadas recentemente, ou um mix de tudo.
+- **Fontes (logado):**
+  - **Top Spotify:** paradas oficiais do Spotify (Top 50 Brasil, Global, EUA, Portugal, Argentina…).
+  - **Seu top:** suas mais ouvidas (4 semanas / 6 meses / 1 ano).
+  - **Playlists:** "Músicas curtidas" (já vem marcada) + suas playlists + busca no Spotify + link colado de
+    playlist/álbum público. Dá para marcar várias e misturar.
+  - **Recentes** e **Mix** (curtidas + top + recentes).
 - **Rodadas:** 6 tentativas com trechos de 0,5 → 1 → 2 → 4 → 8 → 16 s. Errou ou pulou, o trecho aumenta.
   Errou a música mas acertou o artista? Fica amarelo.
 - **Modos:** partida de 5/10/20 músicas com pontuação e resultado para compartilhar, ou infinito.
@@ -93,6 +98,7 @@ src/sources.ts   monta o "baralho" de músicas para cada fonte
 src/audio.ts     motores de áudio: SpotifyEngine (SDK) e PreviewEngine (Deezer)
 src/deezer.ts    API pública do Deezer (paradas, gêneros, playlists, busca) via JSONP
 src/GuestHome.tsx tela inicial do modo sem conta
+src/PlaylistPicker.tsx aba Playlists do modo logado (curtidas, suas playlists, busca, link)
 src/ui.tsx       peças compartilhadas (logo, opções, configurações)
 src/spotifyEmbed.ts cliente da função /api/spotify
 src/spotifyCatalog.ts playlists do Spotify usadas nas paradas e nos gêneros

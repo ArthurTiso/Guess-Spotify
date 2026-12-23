@@ -10,11 +10,17 @@ import {
   type Track,
 } from './spotify'
 
+/** Um item escolhido na aba Playlists. */
+export type PlaylistRef =
+  | { type: 'liked' } // músicas curtidas
+  | { type: 'own'; id: string } // da biblioteca: API, com leitura pública se a API bloquear
+  | { type: 'public'; ref: string } // link colado ou resultado de busca: leitura pública
+
 export type Source =
-  | { kind: 'liked' }
+  | { kind: 'chart'; id: string; label: string } // paradas do Spotify (playlist pública)
   | { kind: 'top'; range: TopRange }
   | { kind: 'recent' }
-  | { kind: 'playlists'; ids: string[]; label: string }
+  | { kind: 'playlists'; refs: PlaylistRef[]; label: string }
   | { kind: 'mix' }
 
 export const TOP_LABEL: Record<TopRange, string> = {
@@ -25,8 +31,8 @@ export const TOP_LABEL: Record<TopRange, string> = {
 
 export function sourceLabel(s: Source): string {
   switch (s.kind) {
-    case 'liked':
-      return 'Músicas curtidas'
+    case 'chart':
+      return `Top do momento · ${s.label}`
     case 'top':
       return `Seu top · ${TOP_LABEL[s.range]}`
     case 'recent':
@@ -54,9 +60,12 @@ export async function loadSource(s: Source, progress: ProgressFn, warn: (msg: st
   const liked = () =>
     cached('liked', () => getLikedTracks((d, t) => progress(`Carregando curtidas… ${d}/${t}`)))
   const top = (r: TopRange) => cached(`top:${r}`, () => getTopTracks(r))
+  const publicTracks = (ref: string) =>
+    cached(`pub:${ref}`, async () => (await fetchSpotifyLink(ref)).tracks)
   switch (s.kind) {
-    case 'liked':
-      return dedupe(await liked())
+    case 'chart':
+      progress('Carregando as paradas…')
+      return dedupe(await publicTracks(`playlist/${s.id}`))
     case 'top':
       progress('Carregando seu top…')
       return dedupe(await top(s.range))
@@ -81,14 +90,22 @@ export async function loadSource(s: Source, progress: ProgressFn, warn: (msg: st
             throw e
           }
         })
-      for (const [i, id] of s.ids.entries()) {
-        const tag = s.ids.length > 1 ? ` (${i + 1}/${s.ids.length})` : ''
+      for (const [i, ref] of s.refs.entries()) {
+        const tag = s.refs.length > 1 ? ` (${i + 1}/${s.refs.length})` : ''
         try {
-          all.push(
-            ...(await cached(`pl:${id}`, () => load(id, (d, t) => progress(`Carregando playlist${tag}… ${d}/${t}`)))),
-          )
+          if (ref.type === 'liked') all.push(...(await liked()))
+          else if (ref.type === 'public') {
+            progress(`Carregando playlist${tag}…`)
+            all.push(...(await publicTracks(ref.ref)))
+          } else
+            all.push(
+              ...(await cached(`pl:${ref.id}`, () =>
+                load(ref.id, (d, t) => progress(`Carregando playlist${tag}… ${d}/${t}`)),
+              )),
+            )
         } catch (e) {
-          if (!blocked(e) || s.ids.length === 1) throw e
+          // com várias escolhidas, uma que falhe é pulada; sozinha, mostra o erro
+          if (s.refs.length === 1 || (e instanceof ApiError && !blocked(e))) throw e
           firstError ??= e
           failed++
         }
@@ -96,7 +113,7 @@ export async function loadSource(s: Source, progress: ProgressFn, warn: (msg: st
       if (!all.length && firstError) throw firstError
       const notes = []
       if (viaEmbed) notes.push(`${viaEmbed} playlist(s) lida(s) pelo link público (até 100 músicas cada).`)
-      if (failed) notes.push(`${failed} playlist(s) bloqueada(s) pelo Spotify foram puladas.`)
+      if (failed) notes.push(`${failed} playlist(s) não puderam ser carregadas e foram puladas.`)
       if (notes.length) warn(notes.join(' '))
       return dedupe(all)
     }
