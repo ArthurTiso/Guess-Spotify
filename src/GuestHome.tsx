@@ -13,6 +13,7 @@ import {
   type DzPlaylist,
 } from './deezer'
 import { Game } from './Game'
+import { fetchSpotifyLink, parseSpotifyRef } from './spotifyEmbed'
 import { dedupe, loadStats, STEPS } from './game'
 import type { Track } from './spotify'
 import { Logo, Option, useSettings } from './ui'
@@ -21,6 +22,27 @@ import { Logo, Option, useSettings } from './ui'
 // (As paradas/playlists do Spotify não podem ser lidas sem login — nem com login, em apps de desenvolvimento.)
 
 type Tab = 'chart' | 'genre' | 'playlists'
+
+/** Uma playlist escolhível: do Deezer (busca/em alta) ou de um link do Spotify colado. */
+interface Pick {
+  key: string
+  source: 'deezer' | 'spotify'
+  ref: string // id do Deezer ou o link do Spotify
+  name: string
+  image?: string
+  owner: string
+  total: number | null
+}
+
+const fromDz = (p: DzPlaylist): Pick => ({
+  key: `dz:${p.id}`,
+  source: 'deezer',
+  ref: String(p.id),
+  name: p.name,
+  image: p.image,
+  owner: p.owner,
+  total: p.total,
+})
 
 const cache = new Map<string, Track[]>()
 async function cached(key: string, fn: () => Promise<Track[]>) {
@@ -33,10 +55,11 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
   const [tab, setTab] = useState<Tab>('chart')
   const [genres, setGenres] = useState<DzGenre[] | null>(null)
   const [genre, setGenre] = useState<DzGenre | null>(null)
-  const [hot, setHot] = useState<DzPlaylist[] | null>(null)
+  const [hot, setHot] = useState<Pick[] | null>(null)
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<DzPlaylist[] | null>(null)
-  const [picked, setPicked] = useState<Map<number, DzPlaylist>>(new Map())
+  const [found, setFound] = useState<Pick[] | null>(null)
+  const [searchError, setSearchError] = useState('')
+  const [picked, setPicked] = useState<Map<string, Pick>>(new Map())
   const [loading, setLoading] = useState('')
   const [error, setError] = useState('')
   const engine = useRef<PreviewEngine | null>(null)
@@ -51,27 +74,48 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
           setGenre((cur) => cur ?? g[0] ?? null)
         })
         .catch((e) => setError(e.message))
-    if (tab === 'playlists' && !hot) getChartPlaylists().then(setHot).catch((e) => setError(e.message))
+    if (tab === 'playlists' && !hot)
+      getChartPlaylists()
+        .then((l) => setHot(l.map(fromDz)))
+        .catch((e) => setError(e.message))
   }, [tab, genres, hot])
 
-  // busca de playlists (ou link/número do Deezer colado)
+  // busca de playlists, ou link colado (Spotify: playlist/álbum; Deezer: playlist ou número)
   useEffect(() => {
     const q = query.trim()
+    setSearchError('')
     if (q.length < 2) return setFound(null)
     const t = setTimeout(() => {
-      const id = playlistIdFromText(q)
-      ;(id ? getPlaylist(id).then((p) => [p]) : searchPlaylists(q))
-        .then(setFound)
-        .catch(() => setFound([]))
+      const sp = parseSpotifyRef(q)
+      const dzId = sp ? null : playlistIdFromText(q)
+      const run: Promise<Pick[]> = sp
+        ? fetchSpotifyLink(q).then((c) => [
+            {
+              key: `sp:${sp.kind}:${sp.id}`,
+              source: 'spotify',
+              ref: q,
+              name: c.name,
+              image: c.image,
+              owner: `${sp.kind === 'album' ? 'Álbum' : 'Playlist'} do Spotify${c.owner ? ` · ${c.owner}` : ''}`,
+              total: c.tracks.length,
+            },
+          ])
+        : dzId
+          ? getPlaylist(dzId).then((p) => [fromDz(p)])
+          : searchPlaylists(q).then((l) => l.map(fromDz))
+      run.then(setFound).catch((e) => {
+        setFound([])
+        setSearchError(e?.message || String(e))
+      })
     }, 350)
     return () => clearTimeout(t)
   }, [query])
 
-  const toggle = (p: DzPlaylist) =>
+  const toggle = (p: Pick) =>
     setPicked((m) => {
       const n = new Map(m)
-      if (n.has(p.id)) n.delete(p.id)
-      else n.set(p.id, p)
+      if (n.has(p.key)) n.delete(p.key)
+      else n.set(p.key, p)
       return n
     })
 
@@ -99,7 +143,11 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
         for (const [i, p] of [...picked.values()].entries()) {
           setLoading(`Carregando playlist ${i + 1}/${picked.size}…`)
           try {
-            pool.push(...(await cached(`pl:${p.id}`, () => getPlaylistTracks(p.id))))
+            pool.push(
+              ...(await cached(p.key, async () =>
+                p.source === 'spotify' ? (await fetchSpotifyLink(p.ref)).tracks : getPlaylistTracks(p.ref),
+              )),
+            )
           } catch {
             failed++
           }
@@ -209,26 +257,30 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar playlist (ex.: sertanejo, anos 80) ou colar link do Deezer"
+                placeholder="Buscar playlist ou colar link do Spotify/Deezer"
               />
+              {searchError && <p className="small error-text">{searchError}</p>}
               {picked.size > 0 && (
                 <div className="chips picked">
                   {[...picked.values()].map((p) => (
-                    <button key={p.id} className="on" onClick={() => toggle(p)} title="Remover">
+                    <button key={p.key} className="on" onClick={() => toggle(p)} title="Remover">
                       {p.name} ✕
                     </button>
                   ))}
                 </div>
               )}
-              <p className="small muted">{found ? 'Resultados da busca' : 'Playlists em alta'} — escolha uma ou várias.</p>
+              <p className="small muted">
+                {found ? 'Resultados' : 'Playlists em alta'} — escolha uma ou várias. Links do Spotify: até 100 músicas por
+                playlist.
+              </p>
               {!found && !hot ? (
                 <p className="muted pulse">Carregando playlists…</p>
               ) : (
                 <ul className="playlists">
                   {list.map((p) => (
-                    <li key={p.id}>
-                      <label className={picked.has(p.id) ? 'on' : ''}>
-                        <input type="checkbox" checked={picked.has(p.id)} onChange={() => toggle(p)} />
+                    <li key={p.key}>
+                      <label className={picked.has(p.key) ? 'on' : ''}>
+                        <input type="checkbox" checked={picked.has(p.key)} onChange={() => toggle(p)} />
                         {p.image ? <img src={p.image} alt="" loading="lazy" /> : <span className="ph" />}
                         <span>
                           {p.name}
@@ -295,7 +347,7 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
         </button>
       </div>
 
-      <footer className="small muted">Músicas e prévias fornecidas pelo Deezer.</footer>
+      <footer className="small muted">Músicas e prévias fornecidas pelo Deezer e pelo Spotify.</footer>
     </div>
   )
 }

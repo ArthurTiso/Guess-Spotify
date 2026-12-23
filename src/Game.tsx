@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NoAudioError, type AudioEngine } from './audio'
+import { findCover } from './deezer'
 import {
   MAX_MS,
   POINTS,
@@ -232,13 +233,17 @@ function Reveal(p: { track: Track; attempts: Attempt[]; stats: Stats | null; onN
   const idx = p.attempts.findIndex((a) => a.kind === 'correct')
   // foca "Próxima" com atraso: o Enter que escolheu a resposta não pode "clicar" nele e pular a revelação
   const nextBtn = useRef<HTMLButtonElement>(null)
+  const [cover, setCover] = useState(p.track.image)
+  useEffect(() => {
+    if (!p.track.image) findCover(p.track).then((c) => c && setCover(c))
+  }, [p.track])
   useEffect(() => {
     const t = setTimeout(() => nextBtn.current?.focus(), 500)
     return () => clearTimeout(t)
   }, [])
   return (
     <div className={`card reveal ${ok ? 'ok' : 'fail'}`}>
-      {p.track.image && <img src={p.track.image} alt="" />}
+      {cover && <img src={cover} alt="" />}
       <div className="reveal-info">
         <p className="eyebrow">{ok ? `Acertou na ${idx + 1}ª! +${POINTS[idx]}` : 'Não foi dessa vez'}</p>
         <h2>{p.track.name}</h2>

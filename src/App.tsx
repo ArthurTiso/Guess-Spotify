@@ -118,7 +118,7 @@ function explainError(e: any, source?: Source): string {
   if (e.status === 403 && /regist|dashboard/i.test(e.message))
     return `Esta conta do Spotify não está liberada no app. O e-mail em "User Management" precisa ser exatamente o da conta Spotify desta pessoa (veja em spotify.com → Conta). Depois de adicionar, espere alguns minutos, toque em "sair" e entre de novo. ${raw}`
   if (e.status === 403 && source?.kind === 'playlists')
-    return `O Spotify bloqueou esta playlist. Apps em modo de desenvolvimento só conseguem ler playlists criadas por você (ou colaborativas) — playlists seguidas, de amigos ou do próprio Spotify ficam de fora. Dica: no Spotify, adicione as músicas dela a uma playlist sua. ${raw}`
+    return `O Spotify bloqueou esta playlist e a leitura pelo link público também falhou — ela provavelmente é privada. Torne-a pública no Spotify ou adicione as músicas a uma playlist sua. ${raw}`
   if (e.status === 403) return `O Spotify recusou o acesso. ${raw}`
   return `Erro ao falar com o Spotify ${raw}`
 }
@@ -306,8 +306,8 @@ function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void
               <>
                 <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filtrar playlists" />
                 <p className="small muted">
-                  Escolha uma ou várias — as músicas são misturadas. Só playlists criadas por você (ou colaborativas)
-                  funcionam com certeza.
+                  Escolha uma ou várias — as músicas são misturadas. Playlists de outras pessoas são lidas pelo link
+                  público (até 100 músicas; precisam ser públicas).
                 </p>
                 <ul className="playlists">
                   {visible.map((p) => (
@@ -329,7 +329,7 @@ function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void
                         <span>
                           {p.name}
                           <small>
-                            {readable(p) ? p.owner : `⚠ de ${p.owner} — o Spotify pode bloquear`}
+                            {readable(p) ? p.owner : `de ${p.owner} · leitura pública, até 100 músicas`}
                             {readable(p) && p.total != null ? ` · ${p.total} músicas` : ''}
                           </small>
                         </span>

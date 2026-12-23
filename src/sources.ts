@@ -1,4 +1,5 @@
 import { dedupe } from './game'
+import { fetchSpotifyLink } from './spotifyEmbed'
 import {
   ApiError,
   getLikedTracks,
@@ -66,13 +67,25 @@ export async function loadSource(s: Source, progress: ProgressFn, warn: (msg: st
       const all: Track[] = []
       let firstError: unknown = null
       let failed = 0
+      let viaEmbed = 0
+      // Playlists que a API bloqueia em apps de desenvolvimento (de outras pessoas / do Spotify):
+      // tenta a leitura pública pelo player incorporado (até 100 músicas).
+      const load = (id: string, onProg: (d: number, t: number) => void) =>
+        getPlaylistTracks(id, onProg).catch(async (e) => {
+          if (!blocked(e)) throw e
+          try {
+            const c = await fetchSpotifyLink(`playlist/${id}`)
+            viaEmbed++
+            return c.tracks
+          } catch {
+            throw e
+          }
+        })
       for (const [i, id] of s.ids.entries()) {
         const tag = s.ids.length > 1 ? ` (${i + 1}/${s.ids.length})` : ''
         try {
           all.push(
-            ...(await cached(`pl:${id}`, () =>
-              getPlaylistTracks(id, (d, t) => progress(`Carregando playlist${tag}… ${d}/${t}`)),
-            )),
+            ...(await cached(`pl:${id}`, () => load(id, (d, t) => progress(`Carregando playlist${tag}… ${d}/${t}`)))),
           )
         } catch (e) {
           if (!blocked(e) || s.ids.length === 1) throw e
@@ -81,7 +94,10 @@ export async function loadSource(s: Source, progress: ProgressFn, warn: (msg: st
         }
       }
       if (!all.length && firstError) throw firstError
-      if (failed) warn(`${failed} playlist(s) bloqueada(s) pelo Spotify foram puladas.`)
+      const notes = []
+      if (viaEmbed) notes.push(`${viaEmbed} playlist(s) lida(s) pelo link público (até 100 músicas cada).`)
+      if (failed) notes.push(`${failed} playlist(s) bloqueada(s) pelo Spotify foram puladas.`)
+      if (notes.length) warn(notes.join(' '))
       return dedupe(all)
     }
     case 'mix': {

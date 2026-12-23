@@ -16,7 +16,11 @@ Jogo de adivinhar a música pelos primeiros segundos, usando **as músicas que v
 - **Jogar sem conta:** botão na tela inicial. Usa as paradas do momento (do país de quem joga), paradas por gênero
   e playlists públicas (em alta, por busca, ou colando um link `deezer.com/.../playlist/...`), com prévias de 30 s do Deezer.
   Não precisa de login nem de cadastro em *User Management*, então serve para qualquer número de pessoas.
-  (As paradas e playlists do Spotify não podem ser lidas sem login — e nem com login em apps de desenvolvimento.)
+  Também aceita **link de playlist ou álbum do Spotify** (até 100 músicas, precisa ser pública).
+- **Links do Spotify / playlists bloqueadas:** a função `api/spotify.ts` (Vercel) lê a página pública do player
+  incorporado do Spotify (`open.spotify.com/embed/...`). Isso também é usado quando alguém logado escolhe uma playlist
+  que a API bloqueia (de outra pessoa ou do próprio Spotify). É um caminho **não oficial**: pode parar de funcionar se o
+  Spotify mudar a página, e só existe no deploy do Vercel/`npm run dev` (não no GitHub Pages).
 
 Não tem backend: o login usa OAuth PKCE direto do navegador e tudo fica no `localStorage`.
 
@@ -84,6 +88,8 @@ src/audio.ts     motores de áudio: SpotifyEngine (SDK) e PreviewEngine (Deezer)
 src/deezer.ts    API pública do Deezer (paradas, gêneros, playlists, busca) via JSONP
 src/GuestHome.tsx tela inicial do modo sem conta
 src/ui.tsx       peças compartilhadas (logo, opções, configurações)
+src/spotifyEmbed.ts cliente da função /api/spotify
+api/spotify.ts   função do Vercel: lê playlists/álbuns públicos do Spotify sem login
 src/game.ts      regras: trechos, pontuação, comparação de respostas, estatísticas
 src/Game.tsx     tela do jogo
 src/App.tsx      configuração, login e tela inicial

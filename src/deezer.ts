@@ -106,3 +106,10 @@ export function playlistIdFromText(s: string): string | null {
   const m = s.match(/deezer\.com\/(?:[a-z]{2}\/)?playlist\/(\d+)/i) || s.trim().match(/^(\d{4,})$/)
   return m ? m[1] : null
 }
+
+/** Capa do álbum para faixas que vieram sem imagem (links públicos do Spotify). */
+export async function findCover(t: Track): Promise<string | undefined> {
+  const title = t.name.replace(/\s*[([].*?[)\]]/g, '').replace(/\s+-\s+.*$/, '')
+  const r = await dz(`/search?q=${encodeURIComponent(`artist:"${t.artists[0] || ''}" track:"${title}"`)}&limit=1`).catch(() => null)
+  return r?.data?.[0]?.album?.cover_medium
+}
