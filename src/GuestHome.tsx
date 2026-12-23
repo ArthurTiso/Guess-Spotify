@@ -1,18 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PreviewEngine } from './audio'
 import {
-  getChart,
   getChartPlaylists,
-  getGenres,
   getPlaylist,
   getPlaylistTracks,
   playlistIdFromText,
   searchDeezer,
   searchPlaylists,
-  type DzGenre,
   type DzPlaylist,
 } from './deezer'
 import { Game } from './Game'
+import { GENRES, TOPS, type CatalogItem } from './spotifyCatalog'
 import { fetchSpotifyLink, parseSpotifyRef } from './spotifyEmbed'
 import { dedupe, loadStats, STEPS } from './game'
 import type { Track } from './spotify'
@@ -53,8 +51,8 @@ async function cached(key: string, fn: () => Promise<Track[]>) {
 export function GuestHome({ onLogin }: { onLogin: () => void }) {
   const [settings, update] = useSettings()
   const [tab, setTab] = useState<Tab>('chart')
-  const [genres, setGenres] = useState<DzGenre[] | null>(null)
-  const [genre, setGenre] = useState<DzGenre | null>(null)
+  const [top, setTop] = useState<CatalogItem>(TOPS[0])
+  const [genre, setGenre] = useState<CatalogItem>(GENRES[0].items[0])
   const [hot, setHot] = useState<Pick[] | null>(null)
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Pick[] | null>(null)
@@ -67,18 +65,11 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
   const stats = useMemo(loadStats, [game])
 
   useEffect(() => {
-    if (tab === 'genre' && !genres)
-      getGenres()
-        .then((g) => {
-          setGenres(g)
-          setGenre((cur) => cur ?? g[0] ?? null)
-        })
-        .catch((e) => setError(e.message))
     if (tab === 'playlists' && !hot)
       getChartPlaylists()
         .then((l) => setHot(l.map(fromDz)))
         .catch((e) => setError(e.message))
-  }, [tab, genres, hot])
+  }, [tab, hot])
 
   // busca de playlists, ou link colado (Spotify: playlist/álbum; Deezer: playlist ou número)
   useEffect(() => {
@@ -121,9 +112,9 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
 
   const sourceName =
     tab === 'chart'
-      ? 'Top do momento'
+      ? `Top do momento · ${top.label}`
       : tab === 'genre'
-        ? `Top ${genre?.name ?? ''}`
+        ? genre.label
         : picked.size === 1
           ? [...picked.values()][0].name
           : `${picked.size} playlists`
@@ -136,8 +127,11 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
     try {
       let pool: Track[] = []
       let notice = ''
-      if (tab === 'chart') pool = await cached('chart', () => getChart(0))
-      if (tab === 'genre' && genre) pool = await cached(`g:${genre.id}`, () => getChart(genre.id))
+      // paradas e gêneros: playlists do Spotify, lidas pelo link público
+      const fromSpotify = async (item: CatalogItem) =>
+        cached(`sp:${item.id}`, async () => (await fetchSpotifyLink(`playlist/${item.id}`)).tracks)
+      if (tab === 'chart') pool = await fromSpotify(top)
+      if (tab === 'genre') pool = await fromSpotify(genre)
       if (tab === 'playlists') {
         let failed = 0
         for (const [i, p] of [...picked.values()].entries()) {
@@ -181,7 +175,7 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
     )
 
   const list = found ?? hot ?? []
-  const canStart = !loading && (tab !== 'playlists' || picked.size > 0) && (tab !== 'genre' || !!genre)
+  const canStart = !loading && (tab !== 'playlists' || picked.size > 0)
   const winPct = stats.played ? Math.round((stats.won / stats.played) * 100) : 0
 
   return (
@@ -194,8 +188,8 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
       </header>
 
       <p className="card guest-note small">
-        Jogando <b>sem conta</b>: músicas das paradas e playlists públicas, com prévias de 30 s (o trecho nem
-        sempre é o começo da música). Entre com o Spotify para jogar com as <i>suas</i> músicas.
+        Jogando <b>sem conta</b>: paradas e playlists do Spotify, com prévias de 30 s (o trecho nem sempre é o
+        começo da música). Entre com o Spotify para jogar com as <i>suas</i> músicas.
       </p>
 
       {stats.played > 0 && (
@@ -236,22 +230,35 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
         </div>
 
         <div className="card tab-body">
-          {tab === 'chart' && <p>As 100 músicas mais tocadas agora no seu país.</p>}
-          {tab === 'genre' &&
-            (!genres ? (
-              <p className="muted pulse">Carregando gêneros…</p>
-            ) : (
-              <>
-                <p>As mais tocadas de um gênero.</p>
-                <div className="chips">
-                  {genres.map((g) => (
-                    <button key={g.id} className={genre?.id === g.id ? 'on' : ''} onClick={() => setGenre(g)}>
-                      {g.name}
-                    </button>
-                  ))}
+          {tab === 'chart' && (
+            <>
+              <p>As 50 mais tocadas agora no Spotify (paradas oficiais).</p>
+              <div className="chips">
+                {TOPS.map((t) => (
+                  <button key={t.id} className={top.id === t.id ? 'on' : ''} onClick={() => setTop(t)}>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {tab === 'genre' && (
+            <>
+              <p>Playlists de gênero do Spotify.</p>
+              {GENRES.map((g) => (
+                <div key={g.group} className="genre-group">
+                  <span className="small muted">{g.group}</span>
+                  <div className="chips">
+                    {g.items.map((it) => (
+                      <button key={it.id} className={genre.id === it.id ? 'on' : ''} onClick={() => setGenre(it)}>
+                        {it.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </>
-            ))}
+              ))}
+            </>
+          )}
           {tab === 'playlists' && (
             <>
               <input
@@ -347,7 +354,7 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
         </button>
       </div>
 
-      <footer className="small muted">Músicas e prévias fornecidas pelo Deezer e pelo Spotify.</footer>
+      <footer className="small muted">Músicas e prévias do Spotify; busca de playlists e capas pelo Deezer.</footer>
     </div>
   )
 }

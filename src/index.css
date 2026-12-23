@@ -228,3 +228,4 @@ footer { text-align: center; margin-top: 24px; }
 .guest-note b, .guest-note i { color: var(--text); }
 .chips.picked { margin-top: 10px; }
 .card.error .ghost { margin-top: 8px; color: var(--text); }
+.genre-group { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
