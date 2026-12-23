@@ -109,7 +109,12 @@ export function playlistIdFromText(s: string): string | null {
 
 /** Capa do álbum para faixas que vieram sem imagem (links públicos do Spotify). */
 export async function findCover(t: Track): Promise<string | undefined> {
-  const title = t.name.replace(/\s*[([].*?[)\]]/g, '').replace(/\s+-\s+.*$/, '')
-  const r = await dz(`/search?q=${encodeURIComponent(`artist:"${t.artists[0] || ''}" track:"${title}"`)}&limit=1`).catch(() => null)
-  return r?.data?.[0]?.album?.cover_medium
+  // sem emojis/símbolos (ex.: "Flash (Minha Mente) 💠"), que fazem a busca do Deezer não achar nada
+  const clean = (x: string) => x.replace(/[^\p{L}\p{N}\s'&.-]/gu, ' ').replace(/\s+/g, ' ').trim()
+  const title = clean(t.name.replace(/\s*[([].*?[)\]]/g, '').replace(/\s+-\s+.*$/, ''))
+  const artist = clean(t.artists[0] || '')
+  const search = (q: string) => dz(`/search?q=${encodeURIComponent(q)}&limit=1`).catch(() => null)
+  const r = (await search(`artist:"${artist}" track:"${title}"`)) ?? null
+  const hit = r?.data?.[0] ?? (await search(`${artist} ${title}`))?.data?.[0] // busca livre como reserva
+  return hit?.album?.cover_medium
 }
