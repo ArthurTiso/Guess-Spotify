@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# segredos locais
+.env
+.env.*
+!.env.example

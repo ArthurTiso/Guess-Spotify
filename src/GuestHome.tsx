@@ -10,7 +10,8 @@ import {
 } from './deezer'
 import { Game } from './Game'
 import { GENRES, SUGGESTED, TOPS, type CatalogItem } from './spotifyCatalog'
-import type { SpotifyCollection } from './spotifyEmbed'
+import { searchSpotifyPlaylists, searchSpotifyTracks, type SpotifyCollection } from './spotifyEmbed'
+import type { SearchPlaylist } from '../api/spotify'
 import { fetchSpotifyLink, parseSpotifyRef } from './spotifyEmbed'
 import { dedupe, loadStats, STEPS } from './game'
 import type { Track } from './spotify'
@@ -42,6 +43,19 @@ const fromSpotify = (kind: 'playlist' | 'album', id: string, ref: string, c: Spo
   total: c.tracks.length,
 })
 
+const fromSearch = (p: SearchPlaylist): Pick => ({
+  key: `sp:playlist:${p.id}`,
+  source: 'spotify',
+  ref: `playlist/${p.id}`,
+  name: p.name,
+  image: p.image,
+  owner: `Spotify${p.owner && p.owner !== 'Spotify' ? ` · ${p.owner}` : ''}`,
+  total: p.total,
+})
+
+// sugestões de resposta no jogo: Spotify se a busca estiver configurada, senão Deezer
+const guessSearch = (q: string) => searchSpotifyTracks(q).catch(() => searchDeezer(q))
+
 const fromDz = (p: DzPlaylist): Pick => ({
   key: `dz:${p.id}`,
   source: 'deezer',
@@ -68,6 +82,7 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Pick[] | null>(null)
   const [searchError, setSearchError] = useState('')
+  const [foundFrom, setFoundFrom] = useState<'spotify' | 'deezer'>('spotify')
   const [picked, setPicked] = useState<Map<string, Pick>>(new Map())
   const [loading, setLoading] = useState('')
   const [error, setError] = useState('')
@@ -107,7 +122,15 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
         ? fetchSpotifyLink(q).then((c) => [fromSpotify(sp.kind, sp.id, q, c)])
         : dzId
           ? getPlaylist(dzId).then((p) => [fromDz(p)])
-          : searchPlaylists(q).then((l) => l.map(fromDz))
+          : searchSpotifyPlaylists(q)
+              .then((l) => {
+                setFoundFrom('spotify')
+                return l.map(fromSearch)
+              })
+              .catch(async () => {
+                setFoundFrom('deezer')
+                return (await searchPlaylists(q)).map(fromDz)
+              })
       run.then(setFound).catch((e) => {
         setFound([])
         setSearchError(e?.message || String(e))
@@ -180,7 +203,7 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
         settings={settings}
         sourceName={game.name}
         notice={game.notice}
-        search={searchDeezer}
+        search={guessSearch}
         onExit={() => {
           engine.current?.stop()
           setGame(null)
@@ -291,8 +314,8 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
                 </div>
               )}
               <p className="small muted">
-                {found ? 'Resultados da busca' : 'Sugestões do Spotify'} — escolha uma ou várias. Playlists do Spotify: até
-                100 músicas.
+                {found ? `Resultados da busca${foundFrom === 'deezer' ? ' (Deezer)' : ''}` : 'Sugestões do Spotify'} — escolha
+                uma ou várias. Playlists do Spotify: até 100 músicas.
               </p>
               {!found && !hot?.length && !hotDone ? (
                 <p className="muted pulse">Carregando playlists…</p>

@@ -6,6 +6,7 @@ import {
   POINTS,
   STEPS,
   judge,
+  sameSong,
   localSearch,
   recordRound,
   roundEmoji,
@@ -292,8 +293,10 @@ function GuessBox(p: {
   }, [q, p.searchAll, p.search])
 
   const options = useMemo(() => {
-    const ids = new Set(local.map((t) => t.id))
-    return [...local, ...remote.filter((t) => !ids.has(t.id))].slice(0, 8)
+    // junta busca local + remota sem repetir a mesma música (mesmo id ou mesmo título/artista)
+    const out: Track[] = []
+    for (const t of [...local, ...remote]) if (!out.some((o) => sameSong(o, t))) out.push(t)
+    return out.slice(0, 8)
   }, [local, remote])
 
   const choose = (t: Track) => {

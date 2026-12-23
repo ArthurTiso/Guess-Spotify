@@ -77,13 +77,110 @@ export async function fetchSpotifyCollection(input: string): Promise<{ status: n
   }
 }
 
+// ---------------------------------------------------------------------------
+// Busca (GET /api/spotify?search=<texto>&type=playlist|track)
+// Usa o fluxo "client credentials" do app: precisa de SPOTIFY_CLIENT_SECRET nas variáveis de ambiente
+// do Vercel. O segredo fica só no servidor. Sem ele, responde 501 e o jogo usa a busca do Deezer.
+// ---------------------------------------------------------------------------
+
+const DEFAULT_CLIENT_ID = 'b23f118532f04f2d86064b513314548d'
+let appToken: { value: string; exp: number } | null = null
+// sem depender dos tipos do Node: este arquivo também é importado (só tipos/parse) pelo front
+const env = (k: string): string | undefined => (globalThis as any).process?.env?.[k]
+
+async function getAppToken(): Promise<string | null> {
+  const secret = env('SPOTIFY_CLIENT_SECRET')
+  if (!secret) return null
+  if (appToken && appToken.exp - 60_000 > Date.now()) return appToken.value
+  const id = env('SPOTIFY_CLIENT_ID') || DEFAULT_CLIENT_ID
+  const r = await fetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Authorization: `Basic ${btoa(`${id}:${secret}`)}`,
+    },
+    body: 'grant_type=client_credentials',
+  })
+  if (!r.ok) throw new Error(`login do app no Spotify falhou (${r.status}) — confira o Client Secret`)
+  const j: any = await r.json()
+  appToken = { value: j.access_token, exp: Date.now() + j.expires_in * 1000 }
+  return appToken.value
+}
+
+export interface SearchPlaylist {
+  id: string
+  name: string
+  image?: string
+  owner: string
+  total: number | null
+}
+
+const pickImage = (imgs: any[] = []) =>
+  imgs
+    .slice()
+    .sort((a, b) => (a.width || 0) - (b.width || 0))
+    .find((i) => (i.width || 300) >= 250)?.url ?? imgs[0]?.url
+
+export async function searchSpotify(q: string, type: string): Promise<{ status: number; body: any }> {
+  q = q.trim().slice(0, 100)
+  if (!q) return { status: 200, body: { items: [] } }
+  if (type !== 'playlist' && type !== 'track') return { status: 400, body: { error: 'type inválido' } }
+  const token = await getAppToken()
+  if (!token) return { status: 501, body: { error: 'Busca do Spotify não configurada (falta SPOTIFY_CLIENT_SECRET).', code: 'no-secret' } }
+
+  const doSearch = (t: string) =>
+    fetch(`https://api.spotify.com/v1/search?type=${type}&limit=10&q=${encodeURIComponent(q)}`, {
+      headers: { Authorization: `Bearer ${t}` },
+    })
+  let r = await doSearch(token)
+  if (r.status === 401) {
+    appToken = null
+    r = await doSearch((await getAppToken())!)
+  }
+  if (!r.ok) return { status: 502, body: { error: `A busca do Spotify respondeu ${r.status}.` } }
+  const j: any = await r.json()
+
+  if (type === 'playlist') {
+    // a busca às vezes devolve itens null; em 2026 "tracks" virou "items" na playlist
+    const items: SearchPlaylist[] = (j.playlists?.items || [])
+      .filter((p: any) => p?.id)
+      .map((p: any) => ({
+        id: p.id,
+        name: p.name,
+        image: pickImage(p.images),
+        owner: p.owner?.display_name || p.owner?.id || '',
+        total: p.items?.total ?? p.tracks?.total ?? null,
+      }))
+    return { status: 200, body: { items } }
+  }
+  const items = (j.tracks?.items || [])
+    .filter((t: any) => t?.id && t.type === 'track')
+    .map((t: any) => ({
+      id: t.id,
+      uri: t.uri,
+      name: t.name,
+      artists: (t.artists || []).map((a: any) => a.name),
+      album: t.album?.name || '',
+      image: pickImage(t.album?.images),
+      durationMs: t.duration_ms,
+      isrc: t.external_ids?.isrc,
+      previewUrl: t.preview_url ?? null,
+    }))
+  return { status: 200, body: { items } }
+}
+
 // Handler no formato das Vercel Functions (Node.js)
 export default async function handler(req: any, res: any) {
   try {
-    const url = new URL(req.url, 'http://localhost').searchParams.get('url') || ''
-    const { status, body } = await fetchSpotifyCollection(url)
+    const params = new URL(req.url, 'http://localhost').searchParams
+    const search = params.get('search')
+    const { status, body } =
+      search !== null
+        ? await searchSpotify(search, params.get('type') || 'playlist')
+        : await fetchSpotifyCollection(params.get('url') || '')
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
-    if (status === 200) res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
+    if (status === 200)
+      res.setHeader('Cache-Control', `public, s-maxage=${search !== null ? 600 : 3600}, stale-while-revalidate=86400`)
     res.statusCode = status
     res.end(JSON.stringify(body))
   } catch (e: any) {

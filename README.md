@@ -15,8 +15,8 @@ Jogo de adivinhar a música pelos primeiros segundos, usando **as músicas que v
 
 - **Jogar sem conta:** botão na tela inicial. "Top do momento" usa as paradas oficiais do Spotify (Top 50 Brasil,
   Global, EUA, Portugal, Argentina…) e "Por gênero" usa playlists de gênero do Spotify (sertanejo, funk, pagode, rock,
-  anos 80… — lista em `src/spotifyCatalog.ts`). Na aba Playlists dá para buscar playlists (busca do Deezer) ou colar
-  link do Spotify/Deezer. Prévias de 30 s. Não precisa de login nem de cadastro em *User Management*.
+  anos 80… — lista em `src/spotifyCatalog.ts`). Na aba Playlists dá para buscar playlists (busca do Spotify, se configurada — veja o passo 5 do deploy) ou
+  colar link do Spotify/Deezer. Prévias de 30 s. Não precisa de login nem de cadastro em *User Management*.
   Também aceita **link de playlist ou álbum do Spotify** (até 100 músicas, precisa ser pública).
 - **Links do Spotify / playlists bloqueadas:** a função `api/spotify.ts` (Vercel) lê a página pública do player
   incorporado do Spotify (`open.spotify.com/embed/...`). Isso também é usado quando alguém logado escolhe uma playlist
@@ -57,6 +57,11 @@ O repositório é **privado**, então o jeito gratuito é o **Vercel** (ou Netli
 3. Copie a URL gerada (ex.: `https://ouviu-xyz.vercel.app/`) e adicione-a em **Redirect URIs** no painel do Spotify, com a barra final.
 4. O Client ID já está no código (`src/auth.ts`), então quem abrir o site vai direto para "Entrar com Spotify".
    Para usar outro app do Spotify, troque `BUILT_IN_CLIENT_ID` ou defina `VITE_SPOTIFY_CLIENT_ID` no Vercel.
+5. **Busca do Spotify no modo sem conta (opcional, recomendado):** no painel do Spotify, abra o app → *Settings* →
+   *View client secret* e copie. No Vercel: *Settings → Environment Variables* → crie `SPOTIFY_CLIENT_SECRET` com esse
+   valor e faça **Redeploy**. Sem isso, a busca de playlists e as sugestões de resposta usam o Deezer.
+   O segredo fica só no servidor (função `api/spotify.ts`). Nunca coloque ele com prefixo `VITE_` nem no código.
+   Localmente: crie um arquivo `.env` com `SPOTIFY_CLIENT_SECRET=...` (já está no `.gitignore`).
 
 A cada push na `main` o Vercel publica de novo. No Netlify é igual: build `npm run build`, pasta `dist`.
 
