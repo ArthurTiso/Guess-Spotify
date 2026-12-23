@@ -37,8 +37,10 @@ Apps do Spotify em modo de desenvolvimento aceitam **no máximo 5 pessoas**, cad
 
 ## Jogando sem conta
 
-O botão **Jogar sem conta** não pede login nem cadastro, então não tem limite de pessoas. O áudio é sempre a
-prévia de 30 s.
+O botão **Jogar sem conta** é o caminho principal da tela inicial: não pede login nem cadastro, então não tem
+limite de pessoas e contorna o limite de 5 contas do modo com login. Para jogar com as próprias músicas, a pessoa
+cola o link de uma playlist pública dela (o botão "Usar minha playlist" leva direto ao campo). Para usar as
+curtidas, basta adicioná-las a uma playlist pública no Spotify. O áudio é sempre a prévia de 30 s.
 
 | Aba | De onde vêm as músicas |
 |---|---|

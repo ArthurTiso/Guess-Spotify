@@ -139,6 +139,16 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
     return () => clearTimeout(t)
   }, [query])
 
+  const searchInput = useRef<HTMLInputElement>(null)
+  // atalho da dica: vai para a aba Playlists e foca o campo para colar o link
+  const goToMyPlaylist = () => {
+    setTab('playlists')
+    setTimeout(() => {
+      searchInput.current?.focus()
+      searchInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 50)
+  }
+
   const toggle = (p: Pick) =>
     setPicked((m) => {
       const n = new Map(m)
@@ -224,10 +234,16 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
         </button>
       </header>
 
-      <p className="card guest-note small">
-        Jogando <b>sem conta</b>: paradas e playlists do Spotify, com prévias de 30 s (o trecho nem sempre é o
-        começo da música). Entre com o Spotify para jogar com as <i>suas</i> músicas.
-      </p>
+      <div className="card guest-note small">
+        <p>
+          Quer jogar com as <i>suas</i> músicas? Cole o link de uma playlist sua (pública) na aba Playlists. Para usar
+          as curtidas, adicione-as a uma playlist pública no Spotify.
+        </p>
+        <button className="ghost" onClick={goToMyPlaylist}>
+          Usar minha playlist
+        </button>
+        <p className="tiny">Sem conta o áudio é a prévia de 30 s, e o trecho nem sempre é o começo da música.</p>
+      </div>
 
       {stats.played > 0 && (
         <div className="stats">
@@ -301,6 +317,7 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                ref={searchInput}
                 placeholder="Buscar playlist ou colar link do Spotify/Deezer"
               />
               {searchError && <p className="small error-text">{searchError}</p>}

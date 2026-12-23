@@ -94,16 +94,24 @@ function Login({ error, onChangeClient, onGuest }: { error: string; onChangeClie
       <Logo />
       <p className="lead">Adivinhe a música em meio segundo — com as músicas que você escuta.</p>
       {error && <p className="card error">{error}</p>}
-      <button className="big" onClick={login}>
-        Entrar com Spotify
-      </button>
-      <button className="big ghost" onClick={onGuest}>
-        Jogar sem conta
-      </button>
-      <p className="small muted">
-        Sem conta você joga com as paradas e playlists populares. Com o Spotify, com as suas curtidas, seu top e suas
-        playlists.
-      </p>
+      <div className="choice">
+        <button className="big" onClick={onGuest}>
+          Jogar sem conta
+        </button>
+        <p className="small muted">
+          Para qualquer pessoa: paradas, gêneros e qualquer playlist pública do Spotify — inclusive as suas, é só colar o
+          link.
+        </p>
+      </div>
+      <div className="choice">
+        <button className="big ghost" onClick={login}>
+          Entrar com Spotify
+        </button>
+        <p className="small muted">
+          Só para contas convidadas: o Spotify limita apps pessoais a 5 contas. Com login você joga com suas curtidas, seu
+          top e suas playlists.
+        </p>
+      </div>
       {!clientIdFromEnv() && (
         <button className="link" onClick={onChangeClient}>
           Trocar Client ID

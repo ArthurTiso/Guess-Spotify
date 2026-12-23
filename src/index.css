@@ -241,3 +241,8 @@ footer { text-align: center; margin-top: 24px; }
 .summary-list .ph { width: 40px; height: 40px; border-radius: 6px; background: var(--bg2); }
 .summary-list li > span:nth-child(2) { min-width: 0; }
 .summary-list small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.choice { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 6px; }
+.choice .big { max-width: none; }
+.guest-note p { margin: 0 0 10px; }
+.guest-note .ghost { padding: .45em 1em; font-size: .9rem; }
+.guest-note .tiny { margin: 10px 0 0; font-size: .78rem; }
