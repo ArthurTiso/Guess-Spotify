@@ -12,6 +12,8 @@ export interface Track {
   durationMs: number
   isrc?: string
   previewUrl?: string | null
+  /** faixas vindas do Deezer (modo sem conta) */
+  deezerId?: number
 }
 
 export interface Playlist {

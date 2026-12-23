@@ -1,4 +1,5 @@
 import { getAccessToken } from './auth'
+import { jsonp } from './deezer'
 import { api, type Track } from './spotify'
 
 export type Progress = (ms: number) => void
@@ -21,36 +22,14 @@ export class NoAudioError extends Error {}
 // Prévias de 30 s (Deezer, via ISRC) — funcionam sem Premium e em qualquer navegador.
 // ---------------------------------------------------------------------------
 
-function jsonp(url: string, timeout = 8000): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const cb = `__dz${Math.random().toString(36).slice(2)}`
-    const s = document.createElement('script')
-    const w = window as any
-    const done = () => {
-      clearTimeout(timer)
-      delete w[cb]
-      s.remove()
-    }
-    const timer = setTimeout(() => {
-      done()
-      reject(new Error('timeout'))
-    }, timeout)
-    w[cb] = (data: any) => {
-      done()
-      resolve(data)
-    }
-    s.onerror = () => {
-      done()
-      reject(new Error('jsonp error'))
-    }
-    s.src = `${url}${url.includes('?') ? '&' : '?'}output=jsonp&callback=${cb}`
-    document.head.appendChild(s)
-  })
-}
-
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 async function findPreview(t: Track): Promise<string | null> {
+  // links de prévia do Deezer expiram: busca um novo na hora de tocar
+  if (t.deezerId) {
+    const r = await jsonp(`https://api.deezer.com/track/${t.deezerId}`).catch(() => null)
+    return r?.preview || t.previewUrl || null
+  }
   if (t.previewUrl) return t.previewUrl
   if (t.isrc) {
     const r = await jsonp(`https://api.deezer.com/track/isrc:${encodeURIComponent(t.isrc)}`).catch(() => null)

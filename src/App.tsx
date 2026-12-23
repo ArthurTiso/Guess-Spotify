@@ -1,32 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Logo, Option, useSettings } from './ui'
 import { PreviewEngine, SpotifyEngine, type AudioEngine } from './audio'
 import { clientIdFromEnv, getClientId, handleRedirect, isLoggedIn, login, logout, redirectUri, setClientId } from './auth'
 import { Game, type Settings } from './Game'
+import { GuestHome } from './GuestHome'
 import { loadStats, STEPS } from './game'
 import { loadSource, sourceLabel, TOP_LABEL, type Source } from './sources'
-import { ApiError, getMe, getPlaylists, type Playlist, type TopRange, type Track } from './spotify'
+import { ApiError, getMe, getPlaylists, searchTracks, type Playlist, type TopRange, type Track } from './spotify'
 
-const LS_SETTINGS = 'ouviu.settings'
-const defaultSettings: Settings = { audio: 'auto', suggest: 'all', mode: 'match', rounds: 10 }
-
-function useSettings() {
-  const [s, set] = useState<Settings>(() => {
-    try {
-      return { ...defaultSettings, ...JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}') }
-    } catch {
-      return defaultSettings
-    }
-  })
-  const update = (patch: Partial<Settings>) =>
-    set((cur) => {
-      const n = { ...cur, ...patch }
-      localStorage.setItem(LS_SETTINGS, JSON.stringify(n))
-      return n
-    })
-  return [s, update] as const
-}
-
-type Phase = 'boot' | 'setup' | 'login' | 'home'
+type Phase = 'boot' | 'setup' | 'login' | 'home' | 'guest'
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>('boot')
@@ -45,27 +27,23 @@ export default function App() {
     <main>
       {phase === 'boot' && <p className="center muted pulse">Carregando…</p>}
       {phase === 'setup' && <Setup onDone={() => setPhase('login')} />}
-      {phase === 'login' && <Login error={authError} onChangeClient={() => setPhase('setup')} />}
+      {phase === 'login' && (
+        <Login error={authError} onChangeClient={() => setPhase('setup')} onGuest={() => setPhase('guest')} />
+      )}
+      {phase === 'guest' && <GuestHome onLogin={login} />}
       {phase === 'home' && (
         <Home
           onLogout={() => {
             logout()
             setPhase('login')
           }}
+          onGuest={() => {
+            logout()
+            setPhase('guest')
+          }}
         />
       )}
     </main>
-  )
-}
-
-function Logo() {
-  return (
-    <div className="logo">
-      <svg viewBox="0 0 64 64" aria-hidden>
-        <path d="M18 40V24M26 46V18M34 38V26M42 44V20M50 36V28" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
-      </svg>
-      <span>Ouviu?</span>
-    </div>
   )
 }
 
@@ -108,7 +86,7 @@ function Setup({ onDone }: { onDone: () => void }) {
   )
 }
 
-function Login({ error, onChangeClient }: { error: string; onChangeClient: () => void }) {
+function Login({ error, onChangeClient, onGuest }: { error: string; onChangeClient: () => void; onGuest: () => void }) {
   return (
     <div className="narrow hero">
       <Logo />
@@ -117,6 +95,13 @@ function Login({ error, onChangeClient }: { error: string; onChangeClient: () =>
       <button className="big" onClick={login}>
         Entrar com Spotify
       </button>
+      <button className="big ghost" onClick={onGuest}>
+        Jogar sem conta
+      </button>
+      <p className="small muted">
+        Sem conta você joga com as paradas e playlists populares. Com o Spotify, com as suas curtidas, seu top e suas
+        playlists.
+      </p>
       {!clientIdFromEnv() && (
         <button className="link" onClick={onChangeClient}>
           Trocar Client ID
@@ -140,7 +125,7 @@ function explainError(e: any, source?: Source): string {
 
 type SpotifyStatus = { s: 'off' } | { s: 'connecting' } | { s: 'ready'; engine: SpotifyEngine } | { s: 'error'; msg: string }
 
-function Home({ onLogout }: { onLogout: () => void }) {
+function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void }) {
   const [settings, update] = useSettings()
   const [me, setMe] = useState<{ display_name?: string; id: string } | null>(null)
   const [source, setSource] = useState<Source>({ kind: 'liked' })
@@ -151,6 +136,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
   const [tab, setTab] = useState<'liked' | 'top' | 'playlists' | 'recent' | 'mix'>('liked')
   const [loading, setLoading] = useState('')
   const [error, setError] = useState('')
+  const [blocked, setBlocked] = useState(false) // conta fora da lista do app
   const [sp, setSp] = useState<SpotifyStatus>({ s: 'off' })
   const preview = useRef<PreviewEngine | null>(null)
   const [game, setGame] = useState<{ pool: Track[]; engine: AudioEngine; name: string; notice: string } | null>(null)
@@ -162,7 +148,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
       .catch((e) =>
         String(e).includes('not-logged-in')
           ? onLogout()
-          : setError(explainError(e)),
+          : (setError(explainError(e)), e instanceof ApiError && e.status === 403 && setBlocked(true)),
       )
   }, [onLogout])
 
@@ -230,6 +216,7 @@ function Home({ onLogout }: { onLogout: () => void }) {
         settings={settings}
         sourceName={game.name}
         notice={game.notice}
+        search={searchTracks}
         onExit={() => {
           game.engine.stop()
           setGame(null)
@@ -419,7 +406,16 @@ function Home({ onLogout }: { onLogout: () => void }) {
         </p>
       </section>
 
-      {error && <p className="card error">{error}</p>}
+      {error && (
+        <div className="card error">
+          <p>{error}</p>
+          {blocked && (
+            <button className="ghost" onClick={onGuest}>
+              Jogar sem conta enquanto isso
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="start">
         <button className="big" disabled={!canStart} onClick={start}>
@@ -428,21 +424,6 @@ function Home({ onLogout }: { onLogout: () => void }) {
       </div>
 
       <footer className="small muted">Dados e áudio fornecidos pelo Spotify. Projeto pessoal, sem fins comerciais.</footer>
-    </div>
-  )
-}
-
-function Option(p: { label: string; value: string; onChange: (v: string) => void; choices: [string, string][] }) {
-  return (
-    <div className="option">
-      <span>{p.label}</span>
-      <div className="chips">
-        {p.choices.map(([v, l]) => (
-          <button key={v} className={p.value === v ? 'on' : ''} onClick={() => p.onChange(v)}>
-            {l}
-          </button>
-        ))}
-      </div>
     </div>
   )
 }

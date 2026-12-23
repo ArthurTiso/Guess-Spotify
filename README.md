@@ -13,6 +13,11 @@ Jogo de adivinhar a música pelos primeiros segundos, usando **as músicas que v
   - **Prévia 30s** (fallback automático sem Premium): usa a prévia de 30 s do Deezer, achada pelo ISRC.
     Funciona em qualquer conta, mas o trecho geralmente **não é o começo** da música.
 
+- **Jogar sem conta:** botão na tela inicial. Usa as paradas do momento (do país de quem joga), paradas por gênero
+  e playlists públicas (em alta, por busca, ou colando um link `deezer.com/.../playlist/...`), com prévias de 30 s do Deezer.
+  Não precisa de login nem de cadastro em *User Management*, então serve para qualquer número de pessoas.
+  (As paradas e playlists do Spotify não podem ser lidas sem login — e nem com login em apps de desenvolvimento.)
+
 Não tem backend: o login usa OAuth PKCE direto do navegador e tudo fica no `localStorage`.
 
 ## 1. Criar o app no Spotify
@@ -76,6 +81,9 @@ src/auth.ts      login PKCE + refresh do token
 src/spotify.ts   chamadas à Web API (curtidas, top, playlists, busca)
 src/sources.ts   monta o "baralho" de músicas para cada fonte
 src/audio.ts     motores de áudio: SpotifyEngine (SDK) e PreviewEngine (Deezer)
+src/deezer.ts    API pública do Deezer (paradas, gêneros, playlists, busca) via JSONP
+src/GuestHome.tsx tela inicial do modo sem conta
+src/ui.tsx       peças compartilhadas (logo, opções, configurações)
 src/game.ts      regras: trechos, pontuação, comparação de respostas, estatísticas
 src/Game.tsx     tela do jogo
 src/App.tsx      configuração, login e tela inicial

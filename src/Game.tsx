@@ -12,7 +12,7 @@ import {
   type Attempt,
   type Stats,
 } from './game'
-import { searchTracks, type Track } from './spotify'
+import type { Track } from './spotify'
 
 export interface Settings {
   audio: 'auto' | 'spotify' | 'preview'
@@ -28,6 +28,11 @@ interface Result {
 
 const scale = (ms: number) => Math.sqrt(Math.min(ms, MAX_MS) / MAX_MS) * 100
 const fmt = (ms: number) => `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0).replace('.', ',')}s`
+// faixas do Deezer não têm id do Spotify: abre a busca do Spotify por título + artista
+const spotifyLink = (t: Track) =>
+  t.uri
+    ? `https://open.spotify.com/track/${t.id}`
+    : `https://open.spotify.com/search/${encodeURIComponent(`${t.name} ${t.artists[0] || ''}`)}`
 const won = (a: Attempt[]) => a.some((x) => x.kind === 'correct')
 
 export function Game(props: {
@@ -35,6 +40,8 @@ export function Game(props: {
   engine: AudioEngine
   settings: Settings
   sourceName: string
+  /** busca usada nas sugestões (Spotify logado, Deezer no modo sem conta) */
+  search: (q: string) => Promise<Track[]>
   notice?: string
   onExit: () => void
 }) {
@@ -209,6 +216,7 @@ export function Game(props: {
         <GuessBox
           pool={pool}
           searchAll={settings.suggest === 'all'}
+          search={props.search}
           onGuess={(t) => addAttempt(judge(t, track))}
           onSkip={() => addAttempt({ kind: 'skip' })}
           onGiveUp={giveUp}
@@ -222,6 +230,12 @@ export function Game(props: {
 function Reveal(p: { track: Track; attempts: Attempt[]; stats: Stats | null; onNext: () => void; last: boolean }) {
   const ok = won(p.attempts)
   const idx = p.attempts.findIndex((a) => a.kind === 'correct')
+  // foca "Próxima" com atraso: o Enter que escolheu a resposta não pode "clicar" nele e pular a revelação
+  const nextBtn = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const t = setTimeout(() => nextBtn.current?.focus(), 500)
+    return () => clearTimeout(t)
+  }, [])
   return (
     <div className={`card reveal ${ok ? 'ok' : 'fail'}`}>
       {p.track.image && <img src={p.track.image} alt="" />}
@@ -237,10 +251,10 @@ function Reveal(p: { track: Track; attempts: Attempt[]; stats: Stats | null; onN
           </p>
         )}
         <div className="row">
-          <a className="btn ghost" href={`https://open.spotify.com/track/${p.track.id}`} target="_blank" rel="noreferrer">
+          <a className="btn ghost" href={spotifyLink(p.track)} target="_blank" rel="noreferrer">
             Abrir no Spotify
           </a>
-          <button onClick={p.onNext} autoFocus>
+          <button onClick={p.onNext} ref={nextBtn}>
             {p.last ? 'Ver resultado' : 'Próxima →'}
           </button>
         </div>
@@ -252,6 +266,7 @@ function Reveal(p: { track: Track; attempts: Attempt[]; stats: Stats | null; onN
 function GuessBox(p: {
   pool: Track[]
   searchAll: boolean
+  search: (q: string) => Promise<Track[]>
   onGuess: (t: Track) => void
   onSkip: () => void
   onGiveUp: () => void
@@ -266,10 +281,10 @@ function GuessBox(p: {
     setSel(0)
     if (!p.searchAll || q.trim().length < 2) return setRemote([])
     const t = setTimeout(() => {
-      searchTracks(q).then(setRemote).catch(() => setRemote([]))
+      p.search(q).then(setRemote).catch(() => setRemote([]))
     }, 300)
     return () => clearTimeout(t)
-  }, [q, p.searchAll])
+  }, [q, p.searchAll, p.search])
 
   const options = useMemo(() => {
     const ids = new Set(local.map((t) => t.id))
