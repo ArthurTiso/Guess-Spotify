@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Logo, Option, useSettings } from './ui'
+import { Credits, Logo, Option, useSettings } from './ui'
 import { PreviewEngine, SpotifyEngine, type AudioEngine } from './audio'
 import { clientIdFromEnv, getClientId, handleRedirect, isLoggedIn, login, logout, redirectUri, setClientId } from './auth'
 import { Game, type Settings } from './Game'
@@ -109,6 +109,7 @@ function Login({ error, onChangeClient, onGuest }: { error: string; onChangeClie
           Trocar Client ID
         </button>
       )}
+      <Credits />
     </div>
   )
 }
@@ -394,7 +395,10 @@ function Home({ onLogout, onGuest }: { onLogout: () => void; onGuest: () => void
         </button>
       </div>
 
-      <footer className="small muted">Dados e áudio fornecidos pelo Spotify. Projeto pessoal, sem fins comerciais.</footer>
+      <footer className="small muted">
+        Dados e áudio fornecidos pelo Spotify. Projeto pessoal, sem fins comerciais.
+        <Credits />
+      </footer>
     </div>
   )
 }

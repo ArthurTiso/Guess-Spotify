@@ -15,7 +15,7 @@ import type { SearchPlaylist } from '../api/spotify'
 import { fetchSpotifyLink, parseSpotifyRef } from './spotifyEmbed'
 import { dedupe, loadStats, STEPS } from './game'
 import type { Track } from './spotify'
-import { Logo, Option, useSettings } from './ui'
+import { Credits, Logo, Option, useSettings } from './ui'
 
 // Modo sem conta: músicas das paradas e playlists públicas do Deezer, áudio pelas prévias de 30 s.
 // (As paradas/playlists do Spotify não podem ser lidas sem login — nem com login, em apps de desenvolvimento.)
@@ -391,7 +391,10 @@ export function GuestHome({ onLogin }: { onLogin: () => void }) {
         </button>
       </div>
 
-      <footer className="small muted">Músicas e prévias do Spotify; busca de playlists e capas pelo Deezer.</footer>
+      <footer className="small muted">
+        Músicas e prévias do Spotify; capas e busca de reserva pelo Deezer.
+        <Credits />
+      </footer>
     </div>
   )
 }
