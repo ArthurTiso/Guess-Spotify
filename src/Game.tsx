@@ -236,7 +236,13 @@ function Reveal(p: { track: Track; attempts: Attempt[]; stats: Stats | null; onN
   const nextBtn = useRef<HTMLButtonElement>(null)
   const [cover, setCover] = useState(p.track.image)
   useEffect(() => {
-    if (!p.track.image) findCover(p.track).then((c) => c && setCover(c))
+    // guarda a capa achada na própria faixa, para o resumo da partida também mostrar
+    if (!p.track.image)
+      findCover(p.track).then((c) => {
+        if (!c) return
+        p.track.image = c
+        setCover(c)
+      })
   }, [p.track])
   useEffect(() => {
     const t = setTimeout(() => nextBtn.current?.focus(), 500)
@@ -372,7 +378,7 @@ function Summary(p: { results: Result[]; score: number; sourceName: string; onEx
         <ul className="summary-list">
           {p.results.map((r, i) => (
             <li key={i}>
-              {r.track.image && <img src={r.track.image} alt="" />}
+              {r.track.image ? <img src={r.track.image} alt="" /> : <span className="ph" aria-hidden />}
               <span>
                 {r.track.name}
                 <small>{r.track.artists.join(', ')}</small>
